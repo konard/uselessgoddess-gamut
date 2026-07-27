@@ -1,0 +1,20 @@
+{
+  "name": "gamut",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A private, browser-native color grading studio powered by WebGPU.",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "node --test",
+    "check": "npm run test && npm run build"
+  },
+  "dependencies": {
+    "mp4-muxer": "5.2.2"
+  },
+  "devDependencies": {
+    "vite": "8.1.5"
+  }
+}
