@@ -38,6 +38,16 @@ test("projects serialize with a version and reject malformed presets", () => {
   assert.deepEqual(restored.nodes, project.nodes);
 
   assert.throws(() => deserializeProject('{"version":99}'), /Unsupported/);
+  assert.throws(
+    () =>
+      deserializeProject(
+        JSON.stringify({
+          ...project,
+          nodes: [{ type: "script", enabled: true, intensity: 1 }],
+        }),
+      ),
+    /invalid node stack/,
+  );
 });
 
 test("built-in presets are named project snapshots", () => {

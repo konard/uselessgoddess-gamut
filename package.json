@@ -15,6 +15,7 @@
     "mp4-muxer": "5.2.2"
   },
   "devDependencies": {
-    "vite": "8.1.5"
+    "vite": "8.1.5",
+    "wgsl_reflect": "^1.5.0"
   }
 }

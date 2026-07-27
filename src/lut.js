@@ -52,7 +52,11 @@ export function parseThreeDL(input) {
   if (size < 2 || size ** 3 !== dataRows.length) {
     throw new Error("Invalid 3DL LUT: samples do not form a cubic grid.");
   }
-  const maximum = Math.max(...grid, ...dataRows.flat());
+  let maximum = -Infinity;
+  for (const value of grid) maximum = Math.max(maximum, value);
+  for (const row of dataRows) {
+    for (const value of row) maximum = Math.max(maximum, value);
+  }
   if (!Number.isFinite(maximum) || maximum <= 0) {
     throw new Error("Invalid 3DL LUT: sample range is empty.");
   }
@@ -61,7 +65,9 @@ export function parseThreeDL(input) {
     size,
     domainMin: [0, 0, 0],
     domainMax: [1, 1, 1],
-    data: dataRows.flatMap((row) => row.map((value) => clamp(value / maximum))),
+    data: dataRows.flatMap((row) =>
+      row.map((value) => clamp(value / maximum)),
+    ),
   };
 }
 

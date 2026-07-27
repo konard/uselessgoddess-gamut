@@ -11,6 +11,7 @@ const NODE_DEFINITIONS = Object.freeze([
   ["film", "Film"],
   ["lut", "LUT"],
 ]);
+const NODE_TYPES = new Set(NODE_DEFINITIONS.map(([type]) => type));
 
 const clone = (value) => structuredClone(value);
 
@@ -140,6 +141,21 @@ export function deserializeProject(serialized) {
   }
   if (!Array.isArray(parsed.nodes) || !parsed.adjust || !parsed.curves) {
     throw new Error("Preset is missing required grading data.");
+  }
+  const nodeTypes = parsed.nodes.map((node) => node?.type);
+  if (
+    parsed.nodes.length !== NODE_DEFINITIONS.length ||
+    new Set(nodeTypes).size !== NODE_DEFINITIONS.length ||
+    nodeTypes.some((type) => !NODE_TYPES.has(type)) ||
+    parsed.nodes.some(
+      (node) =>
+        typeof node.enabled !== "boolean" ||
+        !Number.isFinite(node.intensity) ||
+        node.intensity < 0 ||
+        node.intensity > 1,
+    )
+  ) {
+    throw new Error("Preset contains an invalid node stack.");
   }
   return parsed;
 }

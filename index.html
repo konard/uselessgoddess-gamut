@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="GAMUT is a private, browser-native color grading studio with real-time scopes and LUT round-tripping."
+    />
+    <meta name="theme-color" content="#10110f" />
+    <title>GAMUT — browser color studio</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=%2264%22 height=%2264%22 rx=%2216%22 fill=%22%2310110f%22/><circle cx=%2232%22 cy=%2232%22 r=%2219%22 fill=%22none%22 stroke=%22%23d9ff52%22 stroke-width=%227%22/><path d=%22M33 17v15h15%22 stroke=%22%23f3f1e9%22 stroke-width=%227%22 fill=%22none%22/></svg>" />
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="GAMUT home">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>GAMUT</span>
+          <span class="brand-edition">STUDIO / 01</span>
+        </a>
+
+        <div class="topbar-center">
+          <button class="button button-primary" id="importButton">
+            <span aria-hidden="true">＋</span> Import media
+          </button>
+          <input
+            id="fileInput"
+            type="file"
+            hidden
+            accept="image/*,video/*,.mkv,.cube,.3dl,.json"
+          />
+          <label class="select-wrap">
+            <span class="sr-only">Presets</span>
+            <select id="presetSelect" aria-label="Apply a preset">
+              <option value="">Presets</option>
+            </select>
+          </label>
+          <div class="history-actions" aria-label="Grade history">
+            <button class="icon-button" id="undoButton" title="Undo (Ctrl/⌘ Z)" aria-label="Undo">↶</button>
+            <button class="icon-button" id="redoButton" title="Redo (Ctrl/⌘ Shift Z)" aria-label="Redo">↷</button>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <span class="engine-badge" id="engineBadge">
+            <span class="status-dot"></span>
+            Detecting GPU
+          </span>
+          <button class="button button-quiet" id="splitButton" aria-pressed="false">
+            <span aria-hidden="true">◐</span> Split
+          </button>
+          <button class="button button-light" id="exportButton">
+            Export <span aria-hidden="true">↗</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="viewer-column" aria-label="Media preview and scopes">
+          <div class="preview-panel" id="dropZone">
+            <div class="preview-heading">
+              <div>
+                <p class="eyebrow">Viewer / <span id="mediaTypeLabel">Demo still</span></p>
+                <h1 id="mediaName">Chromatic field study</h1>
+              </div>
+              <div class="viewer-meta">
+                <span id="mediaDimensions">1920 × 1080</span>
+                <span class="meta-divider"></span>
+                <span id="zoomLabel">Fit · 100%</span>
+              </div>
+            </div>
+
+            <div class="canvas-frame" id="canvasFrame">
+              <canvas id="previewCanvas" width="1280" height="720" aria-label="Graded media preview"></canvas>
+              <div class="split-rule" id="splitRule" hidden>
+                <span>ORIGINAL</span>
+                <span>GRADE</span>
+              </div>
+              <div class="drop-prompt" id="dropPrompt">
+                <span class="drop-icon">＋</span>
+                <strong>Drop media to grade</strong>
+                <span>Still, video, LUT or preset</span>
+              </div>
+              <video id="sourceVideo" playsinline crossorigin="anonymous" hidden></video>
+            </div>
+
+            <div class="viewer-toolbar">
+              <div class="viewer-tools">
+                <button class="tool-button active" id="fitButton" aria-pressed="true">Fit</button>
+                <button class="tool-button" id="actualButton" aria-pressed="false">100%</button>
+                <button class="tool-button" id="holdButton" title="Hold to show original">Hold original</button>
+              </div>
+              <div class="video-transport" id="videoTransport" hidden>
+                <button class="transport-button" id="playButton" aria-label="Play video">▶</button>
+                <input id="videoSeek" type="range" min="0" max="1" value="0" step="0.001" aria-label="Video position" />
+                <span id="videoTime">00:00 / 00:00</span>
+              </div>
+              <div class="privacy-note">
+                <span aria-hidden="true">⌁</span> Local session · nothing uploaded
+              </div>
+            </div>
+          </div>
+
+          <section class="node-panel" aria-labelledby="nodeHeading">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Pipeline</p>
+                <h2 id="nodeHeading">Node stack</h2>
+              </div>
+              <p>Drag the grade, not the source.</p>
+            </div>
+            <div class="node-stack" id="nodeStack"></div>
+          </section>
+
+          <section class="scopes-panel" id="scopesPanel" aria-labelledby="scopesHeading">
+            <div class="scopes-header">
+              <div class="scope-title">
+                <span class="status-dot"></span>
+                <h2 id="scopesHeading">Live scopes</h2>
+              </div>
+              <div class="scope-tabs" role="tablist" aria-label="Scope type">
+                <button role="tab" class="scope-tab active" data-scope="waveform" aria-selected="true">Waveform</button>
+                <button role="tab" class="scope-tab" data-scope="parade" aria-selected="false">RGB parade</button>
+                <button role="tab" class="scope-tab" data-scope="vectorscope" aria-selected="false">Vectorscope</button>
+                <button role="tab" class="scope-tab" data-scope="histogram" aria-selected="false">Histogram</button>
+              </div>
+              <button class="icon-button" id="collapseScopes" aria-label="Collapse scopes" title="Collapse scopes">⌄</button>
+            </div>
+            <div class="scope-canvas-wrap">
+              <canvas id="scopeCanvas" width="1280" height="250" aria-label="Live color scope"></canvas>
+              <div class="scope-scale" aria-hidden="true">
+                <span>100</span><span>75</span><span>50</span><span>25</span><span>0</span>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <aside class="control-rail" aria-label="Color controls">
+          <div class="rail-heading">
+            <div>
+              <p class="eyebrow">Primary grade</p>
+              <h2>Color controls</h2>
+            </div>
+            <button class="icon-button" id="resetAllButton" title="Reset all controls" aria-label="Reset grade">↺</button>
+          </div>
+
+          <section class="control-section" data-section="wheels">
+            <button class="control-section-heading" aria-expanded="true">
+              <span><span class="section-index">01</span> Wheels</span><span>−</span>
+            </button>
+            <div class="control-section-body">
+              <div class="wheels-grid">
+                <div class="wheel-control" data-wheel="lift">
+                  <div class="color-wheel" role="slider" tabindex="0" aria-label="Lift color" aria-valuetext="Neutral">
+                    <span class="wheel-puck"></span>
+                  </div>
+                  <div class="wheel-label"><strong>Lift</strong><output data-value="wheels.lift.master">0.00</output></div>
+                  <input data-path="wheels.lift.master" type="range" min="-0.3" max="0.3" step="0.005" value="0" aria-label="Lift master" />
+                </div>
+                <div class="wheel-control" data-wheel="gamma">
+                  <div class="color-wheel" role="slider" tabindex="0" aria-label="Gamma color" aria-valuetext="Neutral">
+                    <span class="wheel-puck"></span>
+                  </div>
+                  <div class="wheel-label"><strong>Gamma</strong><output data-value="wheels.gamma.master">0.00</output></div>
+                  <input data-path="wheels.gamma.master" type="range" min="-0.5" max="0.5" step="0.005" value="0" aria-label="Gamma master" />
+                </div>
+                <div class="wheel-control" data-wheel="gain">
+                  <div class="color-wheel" role="slider" tabindex="0" aria-label="Gain color" aria-valuetext="Neutral">
+                    <span class="wheel-puck"></span>
+                  </div>
+                  <div class="wheel-label"><strong>Gain</strong><output data-value="wheels.gain.master">0.00</output></div>
+                  <input data-path="wheels.gain.master" type="range" min="-0.5" max="0.75" step="0.005" value="0" aria-label="Gain master" />
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="control-section" data-section="curves">
+            <button class="control-section-heading" aria-expanded="true">
+              <span><span class="section-index">02</span> Curves</span><span>−</span>
+            </button>
+            <div class="control-section-body">
+              <div class="curve-toolbar" role="tablist" aria-label="Curve channel">
+                <button class="curve-channel active" data-channel="master" aria-selected="true">RGB</button>
+                <button class="curve-channel red" data-channel="red" aria-selected="false">R</button>
+                <button class="curve-channel green" data-channel="green" aria-selected="false">G</button>
+                <button class="curve-channel blue" data-channel="blue" aria-selected="false">B</button>
+                <button class="curve-reset" id="curveReset" aria-label="Reset selected curve">Reset</button>
+              </div>
+              <canvas id="curveCanvas" width="640" height="300" aria-label="Tone curve editor"></canvas>
+              <p class="control-hint">Click to add · double-click a point to remove</p>
+            </div>
+          </section>
+
+          <section class="control-section" data-section="adjust">
+            <button class="control-section-heading" aria-expanded="true">
+              <span><span class="section-index">03</span> Adjust</span><span>−</span>
+            </button>
+            <div class="control-section-body slider-list">
+              <label class="slider-row"><span>Exposure</span><input data-path="adjust.exposure" type="range" min="-4" max="4" step="0.01" /><output data-value="adjust.exposure">0.00</output></label>
+              <label class="slider-row"><span>Contrast</span><input data-path="adjust.contrast" type="range" min="0" max="2" step="0.01" /><output data-value="adjust.contrast">1.00</output></label>
+              <label class="slider-row"><span>Saturation</span><input data-path="adjust.saturation" type="range" min="0" max="2" step="0.01" /><output data-value="adjust.saturation">1.00</output></label>
+              <label class="slider-row"><span>Vibrance</span><input data-path="adjust.vibrance" type="range" min="-1" max="1" step="0.01" /><output data-value="adjust.vibrance">0.00</output></label>
+              <label class="slider-row warm"><span>Temperature</span><input data-path="adjust.temperature" type="range" min="-1" max="1" step="0.01" /><output data-value="adjust.temperature">0.00</output></label>
+              <label class="slider-row tint"><span>Tint</span><input data-path="adjust.tint" type="range" min="-1" max="1" step="0.01" /><output data-value="adjust.tint">0.00</output></label>
+            </div>
+          </section>
+
+          <section class="control-section" data-section="split">
+            <button class="control-section-heading" aria-expanded="true">
+              <span><span class="section-index">04</span> Split tone</span><span>−</span>
+            </button>
+            <div class="control-section-body tone-grid">
+              <label class="tone-control">
+                <span>Shadows</span>
+                <input type="color" data-tone="shadows" value="#3b6ea8" aria-label="Shadow tone color" />
+                <input data-path="split.shadows.amount" type="range" min="0" max="1" step="0.01" aria-label="Shadow tone amount" />
+              </label>
+              <label class="tone-control">
+                <span>Midtones</span>
+                <input type="color" data-tone="midtones" value="#a8793b" aria-label="Midtone color" />
+                <input data-path="split.midtones.amount" type="range" min="0" max="1" step="0.01" aria-label="Midtone amount" />
+              </label>
+              <label class="tone-control">
+                <span>Highlights</span>
+                <input type="color" data-tone="highlights" value="#bd8d3f" aria-label="Highlight tone color" />
+                <input data-path="split.highlights.amount" type="range" min="0" max="1" step="0.01" aria-label="Highlight tone amount" />
+              </label>
+            </div>
+          </section>
+
+          <section class="control-section" data-section="film">
+            <button class="control-section-heading" aria-expanded="true">
+              <span><span class="section-index">05</span> Film</span><span>−</span>
+            </button>
+            <div class="control-section-body slider-list">
+              <label class="slider-row"><span>Grain</span><input data-path="film.grain" type="range" min="0" max="1" step="0.01" /><output data-value="film.grain">0.00</output></label>
+              <label class="slider-row"><span>Grain size</span><input data-path="film.size" type="range" min="0" max="1" step="0.01" /><output data-value="film.size">0.50</output></label>
+              <label class="slider-row"><span>Vignette</span><input data-path="film.vignette" type="range" min="0" max="1" step="0.01" /><output data-value="film.vignette">0.00</output></label>
+              <label class="slider-row"><span>Feather</span><input data-path="film.feather" type="range" min="0" max="1" step="0.01" /><output data-value="film.feather">0.50</output></label>
+              <label class="slider-row halation"><span>Halation</span><input data-path="film.halation" type="range" min="0" max="1" step="0.01" /><output data-value="film.halation">0.00</output></label>
+            </div>
+          </section>
+
+          <section class="control-section" data-section="lut">
+            <button class="control-section-heading" aria-expanded="true">
+              <span><span class="section-index">06</span> LUT</span><span>−</span>
+            </button>
+            <div class="control-section-body">
+              <button class="lut-drop" id="lutButton">
+                <span class="lut-icon">LUT</span>
+                <span><strong id="lutName">Load .cube / .3dl</strong><small>Round-trip any creative look</small></span>
+                <span>＋</span>
+              </button>
+              <label class="slider-row"><span>Mix</span><input data-path="lut.intensity" type="range" min="0" max="1" step="0.01" /><output data-value="lut.intensity">1.00</output></label>
+            </div>
+          </section>
+        </aside>
+      </main>
+    </div>
+
+    <canvas id="analysisCanvas" width="320" height="180" hidden></canvas>
+
+    <dialog id="exportDialog" class="export-dialog">
+      <form method="dialog" class="dialog-card">
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow">Deliver</p>
+            <h2>Export grade</h2>
+          </div>
+          <button class="icon-button dialog-close" value="cancel" aria-label="Close export dialog">×</button>
+        </div>
+        <div class="export-grid">
+          <button type="button" class="export-option" data-export="png">
+            <span class="export-format">PNG</span>
+            <span><strong>Lossless still</strong><small>Full-size graded frame</small></span>
+            <span>↗</span>
+          </button>
+          <button type="button" class="export-option" data-export="jpeg">
+            <span class="export-format">JPG</span>
+            <span><strong>Compact still</strong><small>High-quality JPEG</small></span>
+            <span>↗</span>
+          </button>
+          <button type="button" class="export-option" data-export="webp">
+            <span class="export-format">WEBP</span>
+            <span><strong>Modern still</strong><small>Small, high-quality image</small></span>
+            <span>↗</span>
+          </button>
+          <button type="button" class="export-option" data-export="cube">
+            <span class="export-format accent">CUBE</span>
+            <span><strong>Baked 3D LUT</strong><small>33³ grid for Premiere / Resolve</small></span>
+            <span>↗</span>
+          </button>
+          <button type="button" class="export-option" data-export="preset">
+            <span class="export-format">JSON</span>
+            <span><strong>Editable preset</strong><small>Complete node stack</small></span>
+            <span>↗</span>
+          </button>
+          <button type="button" class="export-option" data-export="video" id="videoExportOption">
+            <span class="export-format accent">MP4</span>
+            <span><strong>Processed video</strong><small>WebCodecs · video only in v1</small></span>
+            <span>↗</span>
+          </button>
+        </div>
+        <div class="known-issue">
+          <span aria-hidden="true">i</span>
+          <p><strong>Video note</strong> Audio is not carried into v1 exports. MKV/OBS preview depends on the browser’s installed codecs; the app will explain unsupported files instead of uploading them.</p>
+        </div>
+        <div class="export-progress" id="exportProgress" hidden>
+          <div><span id="exportProgressLabel">Preparing export…</span><output id="exportProgressValue">0%</output></div>
+          <progress id="exportProgressBar" max="1" value="0"></progress>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>
